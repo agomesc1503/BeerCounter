@@ -59,6 +59,14 @@
   dialog ul { list-style: none; margin: .75rem 0 1.25rem; padding: 0; }
   dialog li { padding: .5rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
   dialog .plain { margin-top: .75rem; }
+  .sizes { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin: 1rem 0 1.25rem; }
+  .sizes button { min-height: 4.5rem; padding: .5rem; background: var(--panel); border: 2px solid transparent; border-radius: .6rem; color: var(--soft); }
+  .sizes button.last { border-color: var(--amber); }
+  .sizes b { display: block; font: 700 1.75rem/1.1 var(--num); color: var(--text); }
+  .other { display: flex; gap: .5rem; }
+  .other input { flex: 1; min-width: 0; min-height: 3rem; padding: .6rem .85rem; background: var(--panel); border: 1px solid #6E9C8C; border-radius: .6rem; }
+  .other .main { width: auto; min-height: 3rem; padding: 0 1.1rem; }
+  #mlErr { margin: .6rem 0 0; }
   .acts { display: flex; justify-content: space-between; gap: .75rem; margin-top: 1rem; }
 
   /* Sala */
@@ -83,12 +91,13 @@
   .pos { color: var(--soft); font-variant-numeric: tabular-nums; }
   .who { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
   .me .who, .me .n { color: var(--amber); }
+  .who small { margin-left: .4rem; font-size: .85rem; font-weight: 400; color: var(--soft); white-space: nowrap; }
   .n { font: 700 2rem/1 var(--num); font-variant-numeric: tabular-nums; }
   .marks { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: .3rem .55rem; color: var(--soft); }
   .marks svg { height: 1.15rem; width: 1.6rem; }
   .bar { grid-column: 2 / -1; height: .4rem; border-radius: 1rem; background: var(--soft); }
   .me .marks { color: var(--amber); } .me .bar { background: var(--amber); }
-  .demo { margin: 1.5rem 0 0; color: var(--soft); font-size: .9rem; }
+  .sync { min-height: 1.4em; margin: 1.5rem 0 0; color: var(--soft); font-size: .9rem; }
   @media (prefers-reduced-motion: reduce) { #add svg { transition: none; } }
 </style>
 </head>
@@ -148,9 +157,19 @@
     <div class="board-head"><h2>Marcador</h2><span id="total"></span></div>
     <ol id="board"></ol>
   </section>
-  <p class="demo">Versión de prueba: tus amigos son inventados y todo se guarda solo en este dispositivo.</p>
-  <div class="acts"><button class="plain" id="demoFill" type="button">Llenar la sala</button><button class="plain" id="demoPhone" type="button">Simular otro móvil</button></div>
+  <p class="sync" id="sync" role="status"></p>
 </main>
+
+<dialog id="mlBox" aria-labelledby="mlTitle">
+  <h2 id="mlTitle">¿De cuánto era?</h2>
+  <div class="sizes" id="sizes"></div>
+  <form id="mlForm" autocomplete="off" novalidate>
+    <label for="ml">Otra cantidad, en mililitros</label>
+    <div class="other"><input id="ml" type="text" inputmode="numeric" maxlength="4" placeholder="Por ejemplo, 400"><button class="main">Añadir</button></div>
+  </form>
+  <p class="err" id="mlErr" role="alert" hidden></p>
+  <div class="acts"><button class="plain" id="mlClose" type="button">Cancelar</button></div>
+</dialog>
 
 <dialog id="roomBox" aria-labelledby="boxTitle">
   <h2 id="boxTitle"></h2>
@@ -164,13 +183,15 @@
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
-  var SESSION = "beercounter-sesion", DATA = "beercounter-sala-", DEVICE = "beercounter-dispositivo", SEEN = "beercounter-visto-";
+  var SESSION = "beercounter-sesion-1", DEVICE = "beercounter-dispositivo-1", SEEN = "beercounter-visto-", LAST_ML = "beercounter-ml";
+  var SIZES = [[200, "Caña o quinto"], [330, "Tercio o lata"], [500, "Medio litro"], [1000, "Litro"]], ML_MIN = 50, ML_MAX = 3000;
   var MIN = 2, MAX = 30;
   var HOUR = 3600e3;
   var PERIODS = [["noche", "Noche", "esta noche"], ["semana", "Semana", "esta semana"], ["mes", "Mes", "este mes"], ["ano", "Año", "este año"], ["siempre", "Siempre", "en total"]];
-  // room: { size, members: [{ name, device }], beers: [{ who, at }], log: [{ who, at }] }
-  var session = null, room = null, beers = [], period = "noche";
+  // states[periodo] = última respuesta del servidor: { v, desde, size, yo, personas: [{ nombre, n, ml }], ultima, aviso }
+  var session = null, states = {}, period = "noche", busy = false, pollT = 0;
   var deviceId = "", mode = "join", size = 5, waiting = null;
+  var POLL = 10000;
 
   // El día empieza a las 12:00: una cerveza a las 2 de la mañana cuenta para la noche anterior.
   function since(p) {
@@ -182,36 +203,63 @@
     return new Date(y, m, day, 12).getTime();
   }
 
-  /* ---------- datos ----------
-     Provisional: localStorage. En el paso 2 estas funciones pasan a Supabase. */
-  var store = {
-    load: function (id) { try { return JSON.parse(localStorage.getItem(DATA + id)); } catch (e) { return null; } },
-    save: function (id, data) { localStorage.setItem(DATA + id, JSON.stringify(data)); }
+  /* ---------- servidor ---------- */
+  function api(action, data) {
+    var stop = new AbortController(), t = setTimeout(function () { stop.abort(); }, 12000);
+    return fetch("/api/" + action, {
+      method: "POST", headers: { "Content-Type": "application/json" }, signal: stop.signal,
+      body: JSON.stringify(Object.assign({ device: deviceId }, data))
+    }).then(function (r) {
+      return r.json().then(function (j) {
+        if (r.ok) return j;
+        var e = new Error(j.error); e.code = j.error; throw e;
+      });
+    }).finally(function () { clearTimeout(t); });
+  }
+  function randomId() { return Array.from(crypto.getRandomValues(new Uint8Array(16))).map(function (x) { return x.toString(16).padStart(2, "0"); }).join(""); }
+  var MSG = {
+    sala_existe: "Esa sala ya existe. Entra desde «Entrar en una sala».",
+    sala_no_existe: "No hay ninguna sala con ese nombre y esa contraseña. Revisa que estén bien escritos o crea la sala.",
+    nombre_ocupado: "Ya hay alguien con ese nombre. Si eres tú, elígelo en la lista; si no, usa otro.",
+    ya_dentro: "Este dispositivo ya está en la sala con otro nombre. Vuelve atrás y entra de nuevo."
   };
-  function newDevice() {
-    deviceId = Array.from(crypto.getRandomValues(new Uint8Array(16))).map(function (x) { return x.toString(16).padStart(2, "0"); }).join("");
-    localStorage.setItem(DEVICE, deviceId);
-  }
-  function same(a, b) { return a.trim().toLowerCase().normalize("NFC") === b.trim().toLowerCase().normalize("NFC"); }
-  function memberByDevice(r) { return r.members.find(function (m) { return m.device === deviceId; }); }
-  function memberByName(r, n) { return r.members.find(function (m) { return same(m.name, n); }); }
-  // Relee la sala antes de cambiarla. Si otro dispositivo ha ocupado este sitio, saca a este.
-  function refresh() {
-    if (!session) return false;
-    room = store.load(session.id);
-    var me = room && memberByDevice(room);
-    if (!me) { closeRoom(); fail("gerr", "Alguien ha entrado con tu nombre desde otro dispositivo. Si no has sido tú, vuelve a entrar y elige tu nombre."); return false; }
-    beers = room.beers;
-    return true;
-  }
-  function commit() { store.save(session.id, room); render(); }
-  function demoBeers() {
-    var list = [], start = since("noche"), now = Date.now();
-    [["Marta", 6, 48], ["Luis", 4, 71], ["Ana", 3, 33], ["Dani", 1, 19]].forEach(function (f) {
-      for (var i = 0; i < f[1]; i++) list.push({ who: f[0], at: start + (now - start) * (i + 1) / (f[1] + 1) });
-      for (var k = 0; k < f[2]; k++) list.push({ who: f[0], at: start - (k * 2.7 + 1) * 24 * HOUR + 9 * HOUR });
+  function msgOf(e) { return MSG[e.code] || "No se pudo conectar. Comprueba la conexión e inténtalo otra vez."; }
+  // Pide el estado de la sala. Si no ha cambiado nada desde la última vez, el servidor lo dice sin releerlo.
+  function sync() {
+    if (!session) return Promise.resolve();
+    var p = period, s = session, desde = since(p), old = states[p];
+    return api("estado", { sala: s.id, desde: desde, noche: since("noche"), v: old && old.desde === desde ? old.v : 0 }).then(function (r) {
+      if (session !== s) return;
+      $("sync").textContent = "";
+      if (r.igual) return;
+      // Una respuesta lenta no debe pisar otra más nueva.
+      if (states[p] && states[p].desde === desde && states[p].v > r.v) return;
+      r.desde = desde; states[p] = r;
+      if (p === period) render();
+    }).catch(function (e) {
+      if (session !== s) return;
+      if (e.code === "fuera") return kicked();
+      $("sync").textContent = "Sin conexión con la sala. Se reintenta solo.";
     });
-    return list;
+  }
+  function kicked() {
+    closeRoom();
+    fail("gerr", "Alguien ha entrado con tu nombre desde otro dispositivo. Si no has sido tú, vuelve a entrar y elige tu nombre.");
+  }
+  // Cambios de la sala: de uno en uno, y después se refresca el marcador.
+  function change(action, data) {
+    if (busy || !session) return Promise.reject(new Error("ocupado"));
+    busy = true; lock();
+    return api(action, Object.assign({ sala: session.id }, data)).then(sync).catch(function (e) {
+      if (e.code === "fuera") kicked();
+      throw e;
+    }).finally(function () { busy = false; lock(); });
+  }
+  function lock() {
+    var st = states[period];
+    $("undo").disabled = busy || !st || !st.ultima;
+    $("grow").disabled = busy || !st || st.size >= MAX;
+    document.querySelectorAll("#mlBox button:not(#mlClose)").forEach(function (b) { b.disabled = busy; });
   }
 
   // Igual que en Abecedario de Citas: la sala es una huella del nombre y la contraseña.
@@ -244,52 +292,43 @@
     }
     return '<div class="marks">' + h + "</div>";
   }
-  function myLast() {
-    var from = since("noche"), last = null;
-    beers.forEach(function (b) { if (b.who === session.name && b.at >= from && (!last || b.at >= last.at)) last = b; });
-    return last;
-  }
+  function mlText(n) { return String(n).replace(/\B(?=(\d{3})+$)/g, ".") + " ml"; }
   function clock(t) { return new Date(t).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" }); }
   function render() {
-    var from = since(period), counts = {}, sum = 0;
-    room.members.forEach(function (m) { counts[m.name] = 0; });
-    beers.forEach(function (b) {
-      if (!Object.prototype.hasOwnProperty.call(counts, b.who)) counts[b.who] = 0;
-      if (b.at >= from) { counts[b.who]++; sum++; }
-    });
-    var mine = counts[session.name], label = PERIODS.find(function (p) { return p[0] === period; })[2];
-    $("count").textContent = mine;
-    $("unit").textContent = (mine === 1 ? "cerveza " : "cervezas ") + label;
-    $("total").textContent = sum + " entre todos";
+    var st = states[period], label = PERIODS.find(function (p) { return p[0] === period; })[2];
     Array.from($("periods").children).forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.p === period)); });
+    lock();
+    if (!st) { $("count").textContent = "–"; $("unit").textContent = "Cargando…"; $("total").textContent = ""; $("board").textContent = ""; return; }
+    var rows = st.personas.slice(), mine = rows.find(function (r) { return r.nombre === st.yo; });
+    $("count").textContent = mine.n;
+    $("unit").textContent = (mine.n === 1 ? "cerveza " : "cervezas ") + label + " · " + mlText(mine.ml);
+    $("total").textContent = rows.reduce(function (a, r) { return a + r.n; }, 0) + " entre todos";
 
-    $("openRoom").textContent = room.members.length + " de " + room.size;
-    $("openRoom").setAttribute("aria-label", "Sala: " + room.members.length + " de " + room.size + " personas");
-    $("boxTitle").textContent = room.members.length + " de " + room.size + " personas";
+    $("openRoom").textContent = rows.length + " de " + st.size;
+    $("openRoom").setAttribute("aria-label", "Sala: " + rows.length + " de " + st.size + " personas");
+    $("boxTitle").textContent = rows.length + " de " + st.size + " personas";
     $("boxPeople").textContent = "";
-    room.members.forEach(function (m) { var li = document.createElement("li"); li.textContent = m.name + (m.name === session.name ? " (tú)" : ""); $("boxPeople").appendChild(li); });
-    $("grow").disabled = room.size >= MAX;
-    var ev = room.log[room.log.length - 1], show = ev && ev.at > Date.now() - 24 * HOUR && ev.at > +(localStorage.getItem(SEEN + session.id) || 0);
+    rows.forEach(function (r) { var li = document.createElement("li"); li.textContent = r.nombre + (r === mine ? " (tú)" : ""); $("boxPeople").appendChild(li); });
+
+    var ev = st.aviso, show = ev && ev.at > +(localStorage.getItem(SEEN + session.id) || 0);
     $("notice").hidden = !show;
-    if (show) $("noticeText").textContent = ev.who + " ha entrado desde otro dispositivo (" + clock(ev.at) + ").";
+    if (show) $("noticeText").textContent = ev.nombre + " ha entrado desde otro dispositivo (" + clock(ev.at) + ").";
+    $("undo").textContent = st.ultima ? "Quitar la última (" + mlText(st.ultima.ml) + ", " + clock(st.ultima.at) + ")" : "Nada que quitar esta noche";
 
-    var last = myLast();
-    $("undo").disabled = !last;
-    $("undo").textContent = last ? "Quitar la última (" + clock(last.at) + ")" : "Nada que quitar esta noche";
-
-    var rows = Object.keys(counts).map(function (w) { return { who: w, n: counts[w] }; })
-      .sort(function (a, b) { return b.n - a.n || a.who.localeCompare(b.who, "es"); });
+    rows.sort(function (a, b) { return b.n - a.n || a.nombre.localeCompare(b.nombre, "es"); });
     var max = rows[0].n, board = $("board");
     board.textContent = "";
     rows.forEach(function (r) {
       // Los empatados comparten puesto.
       var pos = 1 + rows.filter(function (x) { return x.n > r.n; }).length;
-      var li = document.createElement("li");
-      if (r.who === session.name) li.className = "me";
+      var li = document.createElement("li"), small = document.createElement("small");
+      if (r === mine) li.className = "me";
       li.innerHTML = '<span class="pos"></span><span class="who"></span><span class="n"></span>' +
         (max <= 30 ? tally(r.n) : '<div class="bar" style="width:' + (100 * r.n / max) + '%"></div>');
       li.children[0].textContent = pos;
-      li.children[1].textContent = r.who + (r.who === session.name ? " (tú)" : "");
+      li.children[1].textContent = r.nombre + (r === mine ? " (tú)" : "");
+      small.textContent = mlText(r.ml);
+      li.children[1].appendChild(small);
       li.children[2].textContent = r.n;
       board.appendChild(li);
     });
@@ -298,19 +337,20 @@
   /* ---------- acciones ---------- */
   function screen(id) { ["gate", "who", "app"].forEach(function (x) { $(x).hidden = x !== id; }); window.scrollTo(0, 0); }
   function fail(id, msg) { $(id).textContent = msg; $(id).hidden = !msg; }
-  function open(id, label, name) {
-    session = { id: id, room: label, name: name, device: deviceId };
+  function open(id, label) {
+    session = { id: id, room: label };
     localStorage.setItem(SESSION, JSON.stringify(session));
-    $("roomName").textContent = label;
-    if (!refresh()) return;
-    screen("app"); render();
+    states = {}; period = "noche";
+    $("roomName").textContent = label; $("openRoom").textContent = "Sala"; $("notice").hidden = true; $("sync").textContent = "";
+    screen("app"); render(); sync();
+    clearInterval(pollT);
+    pollT = setInterval(function () { if (!document.hidden && !busy) sync(); }, POLL);
   }
   function closeRoom() {
-    // Otra pestaña puede tener ya la sesión nueva: solo se borra la de este dispositivo.
-    var s = null; try { s = JSON.parse(localStorage.getItem(SESSION)); } catch (e) {}
-    if (s && s.device === deviceId) localStorage.removeItem(SESSION);
-    session = room = null; beers = [];
-    if ($("roomBox").open) $("roomBox").close();
+    clearInterval(pollT);
+    localStorage.removeItem(SESSION);
+    session = null; states = {};
+    ["roomBox", "mlBox"].forEach(function (x) { if ($(x).open) $(x).close(); });
     setMode("join"); screen("gate");
   }
   function setMode(m) {
@@ -331,31 +371,18 @@
     if (creating && !name) return fail("gerr", "Escribe tu nombre.");
     $("enter").disabled = true;
     deriveRoom(label, pass).then(function (id) {
-      var r = store.load(id);
-      if (creating) {
-        if (r) return fail("gerr", "Esa sala ya existe. Entra desde «Entrar en una sala».");
-        r = { size: size, members: [{ name: name, device: deviceId }], beers: [], log: [] };
-        // Solo en la prueba: unos amigos inventados.
-        demoBeers().forEach(function (b) {
-          if (same(b.who, name)) return;
-          if (!memberByName(r, b.who)) { if (r.members.length >= Math.min(r.size, 5)) return; r.members.push({ name: b.who, device: "demo-" + b.who }); }
-          r.beers.push(b);
-        });
-        store.save(id, r);
-      }
-      if (!r) return fail("gerr", "No hay ninguna sala con ese nombre y esa contraseña. Revisa que estén bien escritos o crea la sala.");
-      $("pass").value = "";
-      var me = memberByDevice(r);
-      if (me) open(id, label, me.name); else askWho(id, label, r);
-    }).catch(function () {
-      fail("gerr", "No se pudo abrir la sala. Comprueba que el enlace empieza por https y que el navegador permite guardar datos.");
-    }).then(function () { $("enter").disabled = false; });
+      if (creating) return api("crear", { sala: id, size: size, nombre: name }).then(function () { $("pass").value = ""; open(id, label); });
+      return api("mirar", { sala: id }).then(function (r) {
+        $("pass").value = "";
+        if (r.yo) open(id, label); else askWho(id, label, r);
+      });
+    }).catch(function (e) { fail("gerr", msgOf(e)); }).then(function () { $("enter").disabled = false; });
   });
 
   /* ¿Quién eres? Con la sala completa, esta pantalla es la plaza de emergencia:
      no se ve el marcador ni se puede sumar hasta recuperar un nombre. */
   function askWho(id, label, r) {
-    var full = r.members.length >= r.size;
+    var full = r.personas.length >= r.size;
     waiting = { id: id, label: label };
     $("whoTitle").textContent = full ? "La sala está completa" : "¿Quién eres?";
     $("whoText").textContent = full ? "¿Eres alguno de estos? Elige tu nombre para recuperar tu sitio y tus cervezas." : "Si ya estabas en " + label + ", elige tu nombre. Si no, entra como nuevo.";
@@ -367,7 +394,7 @@
       return i;
     };
     if (!full) add("new", "Soy nuevo en la sala");
-    r.members.forEach(function (m) { add("m:" + m.name, m.name); });
+    r.personas.forEach(function (n) { add("m:" + n, n); });
     $("joinName").value = ""; fail("werr", "");
     picked(); screen("who");
   }
@@ -384,21 +411,15 @@
   $("people").addEventListener("change", picked);
   $("whoForm").addEventListener("submit", function (e) {
     e.preventDefault();
-    var c = choice(), r = store.load(waiting.id), name;
-    if (!c || !r) return;
-    if (c === "new") {
-      name = $("joinName").value.trim();
-      if (!name) return fail("werr", "Escribe tu nombre.");
-      if (memberByName(r, name)) return fail("werr", "Ya hay alguien con ese nombre. Si eres tú, elígelo en la lista; si no, usa otro.");
-      if (r.members.length >= r.size) return askWho(waiting.id, waiting.label, r);
-      r.members.push({ name: name, device: deviceId });
-    } else {
-      name = c.slice(2);
-      memberByName(r, name).device = deviceId;
-      r.log.push({ who: name, at: Date.now() });
-    }
-    store.save(waiting.id, r);
-    open(waiting.id, waiting.label, name);
+    var c = choice(), w = waiting, isNew = c === "new", name = isNew ? $("joinName").value.trim() : c.slice(2);
+    if (!c) return;
+    if (!name) return fail("werr", "Escribe tu nombre.");
+    fail("werr", ""); $("whoGo").disabled = true;
+    api(isNew ? "nuevo" : "recuperar", { sala: w.id, nombre: name }).then(function () { open(w.id, w.label); }).catch(function (e) {
+      // Se ha llenado mientras elegía: se vuelve a preguntar con la lista al día.
+      if (e.code === "sala_llena") return api("mirar", { sala: w.id }).then(function (r) { askWho(w.id, w.label, r); });
+      throw e;
+    }).catch(function (e) { fail("werr", msgOf(e)); }).then(function () { $("whoGo").disabled = !choice(); });
   });
   $("whoBack").addEventListener("click", function () { screen("gate"); });
   $("tabJoin").addEventListener("click", function () { setMode("join"); });
@@ -411,44 +432,60 @@
     this.textContent = show ? "Ocultar" : "Ver";
     this.setAttribute("aria-pressed", String(show));
   });
+  // El + pregunta la cantidad; un toque en una medida ya suma la cerveza.
+  var beerId = "";
   $("add").addEventListener("click", function () {
-    if (!refresh()) return;
-    beers.push({ who: session.name, at: Date.now() });
-    if (navigator.vibrate) navigator.vibrate(30);
-    commit();
+    var used = +localStorage.getItem(LAST_ML);
+    Array.from($("sizes").children).forEach(function (b) { b.classList.toggle("last", +b.dataset.ml === used); });
+    $("ml").value = ""; fail("mlErr", "");
+    beerId = randomId();
+    $("mlBox").showModal();
   });
+  // Si falla la conexión, el reintento lleva el mismo id y no cuenta doble.
+  function addBeer(ml) {
+    fail("mlErr", "");
+    change("sumar", { id: beerId, ml: ml }).then(function () {
+      localStorage.setItem(LAST_ML, ml);
+      if (navigator.vibrate) navigator.vibrate(30);
+      $("mlBox").close();
+    }).catch(function (e) { if (session) fail("mlErr", msgOf(e)); });
+  }
+  SIZES.forEach(function (z) {
+    var b = document.createElement("button");
+    b.type = "button"; b.dataset.ml = z[0];
+    b.innerHTML = "<b>" + mlText(z[0]) + "</b>" + z[1];
+    b.addEventListener("click", function () { addBeer(z[0]); });
+    $("sizes").appendChild(b);
+  });
+  $("mlForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var t = $("ml").value.trim(), n = /^\d+$/.test(t) ? +t : 0;
+    if (n < ML_MIN || n > ML_MAX) return fail("mlErr", "Escribe un número entre " + ML_MIN + " y " + ML_MAX + ".");
+    addBeer(n);
+  });
+  $("mlClose").addEventListener("click", function () { $("mlBox").close(); });
+  function warn(e) { if (session) $("sync").textContent = msgOf(e); }
   $("undo").addEventListener("click", function () {
-    if (!refresh()) return;
-    var last = myLast();
-    if (last) beers.splice(beers.indexOf(last), 1);
-    commit();
+    var st = states[period];
+    if (st && st.ultima) change("quitar", { id: st.ultima.id }).catch(warn);
   });
-  $("noticeOk").addEventListener("click", function () { localStorage.setItem(SEEN + session.id, Date.now()); render(); });
-  $("openRoom").addEventListener("click", function () { if (refresh()) { render(); $("roomBox").showModal(); } });
+  $("noticeOk").addEventListener("click", function () { localStorage.setItem(SEEN + session.id, states[period].aviso.at); render(); });
+  $("openRoom").addEventListener("click", function () { if (states[period]) $("roomBox").showModal(); });
   $("boxClose").addEventListener("click", function () { $("roomBox").close(); });
-  $("grow").addEventListener("click", function () { if (refresh() && room.size < MAX) { room.size++; commit(); } });
+  $("grow").addEventListener("click", function () { change("ampliar", {}).catch(warn); });
   $("leave").addEventListener("click", closeRoom);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden && session && refresh()) render(); });
-  window.addEventListener("storage", function (e) { if (session && e.key === DATA + session.id && refresh()) render(); });
-
-  // Solo en la prueba.
-  $("demoFill").addEventListener("click", function () {
-    if (!refresh()) return;
-    for (var i = 1; room.members.length < room.size; i++) if (!memberByName(room, "Amigo " + i)) room.members.push({ name: "Amigo " + i, device: "demo-" + i });
-    commit();
-  });
-  $("demoPhone").addEventListener("click", function () { closeRoom(); newDevice(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) sync(); });
 
   $("add").innerHTML = cap();
   PERIODS.forEach(function (p) {
     var b = document.createElement("button");
     b.type = "button"; b.dataset.p = p[0]; b.textContent = p[1];
-    b.addEventListener("click", function () { period = p[0]; render(); });
+    b.addEventListener("click", function () { period = p[0]; render(); sync(); });
     $("periods").appendChild(b);
   });
   setSize(5);
-  try { deviceId = localStorage.getItem(DEVICE) || ""; if (!deviceId) newDevice(); } catch (e) {}
-  try { var saved = JSON.parse(localStorage.getItem(SESSION)); if (saved && saved.id && saved.device) open(saved.id, saved.room, saved.name); } catch (e) {}
+  try { deviceId = localStorage.getItem(DEVICE) || ""; if (!deviceId) { deviceId = randomId(); localStorage.setItem(DEVICE, deviceId); } } catch (e) {}
+  try { var saved = JSON.parse(localStorage.getItem(SESSION)); if (saved && saved.id) open(saved.id, saved.room); } catch (e) {}
 })();
 </script>
 </body>
