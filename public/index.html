@@ -585,7 +585,31 @@
   $("boxClose").addEventListener("click", function () { $("roomBox").close(); });
   $("grow").addEventListener("click", function () { change("ampliar", {}).catch(warn); });
   $("leave").addEventListener("click", closeRoom);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) sync(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { sync(); checkUpdate(); } });
+
+  /* ---------- versión nueva ----------
+     El móvil deja la app en pausa y al volver enseña la página que ya tenía. Al volver se compara
+     con la publicada y, si ha cambiado, se recarga cuando no haya nada a medias. */
+  var loaded = "", stale = false;
+  function published() {
+    return fetch("/", { cache: "no-store" }).then(function (r) { return r.ok ? r.text() : ""; }).then(function (t) {
+      // Una wifi con página de acceso puede responder otra cosa: eso no es una versión nueva.
+      return t.indexOf("<title>BeerCounter</title>") < 0 ? "" : t;
+    }).catch(function () { return ""; });
+  }
+  function checkUpdate() {
+    if (stale) return update();
+    published().then(function (t) {
+      if (!t) return;
+      if (!loaded) loaded = t;
+      else if (t !== loaded) { stale = true; update(); }
+    });
+  }
+  function update() {
+    var typing = !session && (!$("who").hidden || $("enter").disabled || $("room").value || $("pass").value || $("name").value);
+    if (stale && !document.hidden && !busy && !typing && !document.querySelector("dialog[open]")) location.reload();
+  }
+  document.querySelectorAll("dialog").forEach(function (d) { d.addEventListener("close", function () { setTimeout(update, 0); }); });
 
   $("add").innerHTML = cap();
   PERIODS.forEach(function (p) {
@@ -598,6 +622,7 @@
   try { deviceId = localStorage.getItem(DEVICE) || ""; if (!deviceId) { deviceId = randomId(); localStorage.setItem(DEVICE, deviceId); } } catch (e) {}
   try { var saved = JSON.parse(localStorage.getItem(SESSION)); if (saved && saved.id) open(saved.id, saved.room); } catch (e) {}
   quickAdd();
+  checkUpdate();
 })();
 </script>
 </body>
