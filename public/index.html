@@ -59,7 +59,7 @@
   .back { margin-top: .75rem; width: 100%; }
 
   /* Sala: avisos y ajustes */
-  #notice { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1rem; padding: .6rem .6rem .6rem .9rem; background: var(--panel); border-radius: .6rem; }
+  #notice { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: .25rem 0 1rem; padding: .6rem .6rem .6rem .9rem; background: var(--panel); border-radius: .6rem; }
   dialog { width: min(26rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto; padding: 1.25rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--bg); color: var(--text); }
   dialog::backdrop { background: rgb(0 0 0 / .6); }
   dialog h2 { font-size: 1.75rem; }
@@ -87,9 +87,11 @@
   .acts { display: flex; justify-content: space-between; gap: .75rem; margin-top: 1rem; }
 
   /* Sala */
-  .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  /* Fija arriba: en el iPhone, la zona de la hora queda tapada por su fondo. */
+  #app { padding-top: 0; }
+  .top { position: sticky; top: 0; z-index: 1; margin: 0 -1.25rem; padding: calc(.75rem + env(safe-area-inset-top)) 1.25rem .75rem; background: var(--bg); display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   .top h1 { font-size: 1.75rem; overflow-wrap: anywhere; }
-  .periods { display: grid; grid-template-columns: repeat(5, 1fr); margin: 1rem 0 0; border-bottom: 1px solid var(--line); }
+  .periods { display: grid; grid-template-columns: repeat(5, 1fr); margin: .25rem 0 0; border-bottom: 1px solid var(--line); }
   .periods button, .tabs button, .pick button { min-height: 2.75rem; padding: 0; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--soft); font-weight: 500; }
   .periods button[aria-pressed="true"], .tabs button[aria-pressed="true"], .pick button[aria-pressed="true"] { color: var(--text); border-color: var(--amber); }
   .counter { text-align: center; padding: 1.5rem 0 1rem; }
@@ -358,9 +360,10 @@
     $("boxPeople").textContent = "";
     rows.forEach(function (r) { var li = document.createElement("li"); li.textContent = r.nombre + (r === mine ? " (tú)" : ""); $("boxPeople").appendChild(li); });
 
-    var ev = st.aviso, show = ev && ev.at > +(localStorage.getItem(SEEN + session.id) || 0);
+    // Si el aviso es de uno mismo, es este dispositivo el que acaba de entrar: no hace falta.
+    var ev = st.aviso, show = ev && ev.nombre !== st.yo && ev.at > +(localStorage.getItem(SEEN + session.id) || 0);
     $("notice").hidden = !show;
-    if (show) $("noticeText").textContent = ev.nombre + " ha entrado desde otro dispositivo (" + clock(ev.at) + ").";
+    if (show) $("noticeText").textContent = ev.nombre + " ha entrado desde otro dispositivo (" + (new Date(ev.at).toDateString() === new Date().toDateString() ? "" : "ayer, ") + clock(ev.at) + ").";
     $("undo").textContent = st.ultima ? "Quitar la última (" + mlText(st.ultima.ml) + ", " + clock(st.ultima.at) + ")" : "Nada que quitar esta noche";
 
     rows.sort(function (a, b) { return b.n - a.n || a.nombre.localeCompare(b.nombre, "es"); });
