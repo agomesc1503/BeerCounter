@@ -36,3 +36,9 @@ CREATE TABLE IF NOT EXISTS aviso (
 );
 
 CREATE INDEX IF NOT EXISTS aviso_sala_at ON aviso (sala, at);
+
+-- Clave del botón rápido de cada persona. Solo sirve para sumar.
+CREATE TABLE IF NOT EXISTS atajo (
+  clave   TEXT PRIMARY KEY,
+  persona INTEGER NOT NULL UNIQUE REFERENCES persona(id)
+);

@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "BeerCounter",
+  "short_name": "BeerCounter",
+  "description": "Cuenta las cervezas con tu grupo de amigos.",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0E3A2F",
+  "theme_color": "#0E3A2F",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Sumar 330 ml", "short_name": "+330 ml", "url": "/?sumar=330", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Sumar 200 ml", "short_name": "+200 ml", "url": "/?sumar=200", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Sumar 500 ml", "short_name": "+500 ml", "url": "/?sumar=500", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

@@ -97,6 +97,7 @@ const acciones = {
       await db.batch([
         db.prepare("UPDATE persona SET device = ? WHERE id = ?").bind(d.device, p.id),
         db.prepare("INSERT INTO aviso (sala, nombre, at) VALUES (?, ?, ?)").bind(d.sala, p.nombre, Date.now()),
+        db.prepare("DELETE FROM atajo WHERE persona = ?").bind(p.id), // El botón rápido del móvil antiguo deja de valer.
         subirVersion(db, d.sala)
       ]);
     } catch (e) {
@@ -143,6 +144,14 @@ const acciones = {
       subirVersion(db, d.sala)
     ]);
     return {};
+  },
+
+  // Clave del botón rápido. Siempre la misma, salvo que se pida renovarla.
+  async atajo(db, d) {
+    const p = await yo(db, d);
+    const clave = crypto.randomUUID().replaceAll("-", "");
+    await db.prepare("INSERT INTO atajo (clave, persona) VALUES (?, ?) ON CONFLICT (persona) DO " + (d.renovar === true ? "UPDATE SET clave = excluded.clave" : "NOTHING")).bind(clave, p.id).run();
+    return db.prepare("SELECT clave FROM atajo WHERE persona = ?").bind(p.id).first();
   },
 
   async ampliar(db, d) {

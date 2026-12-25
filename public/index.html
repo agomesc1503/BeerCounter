@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0E3A2F">
 <title>BeerCounter</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BeerCounter">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
@@ -67,14 +74,24 @@
   .other input { flex: 1; min-width: 0; min-height: 3rem; padding: .6rem .85rem; background: var(--panel); border: 1px solid #6E9C8C; border-radius: .6rem; }
   .other .main { width: auto; min-height: 3rem; padding: 0 1.1rem; }
   #mlErr { margin: .6rem 0 0; }
+  .pick { display: grid; grid-template-columns: repeat(4, 1fr); margin: 1rem 0; border-bottom: 1px solid var(--line); }
+  .link { display: flex; gap: .5rem; }
+  .link input { flex: 1; min-width: 0; min-height: 3rem; padding: .6rem .85rem; background: var(--panel); border: 1px solid #6E9C8C; border-radius: .6rem; }
+  .link .main { width: auto; min-height: 3rem; padding: 0 1.1rem; }
+  dialog details { border-top: 1px solid var(--line); }
+  dialog details:first-of-type { margin-top: 1.25rem; }
+  dialog summary { padding: .75rem 0; font-weight: 600; cursor: pointer; }
+  dialog ol { margin: 0 0 1rem; padding-left: 1.25rem; }
+  dialog ol li { padding: .2rem 0; border: 0; }
+  #toast { position: fixed; left: 50%; bottom: calc(1.25rem + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem); padding: .75rem 1.1rem; border-radius: .6rem; background: var(--text); color: #0E3A2F; font-weight: 600; }
   .acts { display: flex; justify-content: space-between; gap: .75rem; margin-top: 1rem; }
 
   /* Sala */
   .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   .top h1 { font-size: 1.75rem; overflow-wrap: anywhere; }
   .periods { display: grid; grid-template-columns: repeat(5, 1fr); margin: 1rem 0 0; border-bottom: 1px solid var(--line); }
-  .periods button, .tabs button { min-height: 2.75rem; padding: 0; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--soft); font-weight: 500; }
-  .periods button[aria-pressed="true"], .tabs button[aria-pressed="true"] { color: var(--text); border-color: var(--amber); }
+  .periods button, .tabs button, .pick button { min-height: 2.75rem; padding: 0; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--soft); font-weight: 500; }
+  .periods button[aria-pressed="true"], .tabs button[aria-pressed="true"], .pick button[aria-pressed="true"] { color: var(--text); border-color: var(--amber); }
   .counter { text-align: center; padding: 1.5rem 0 1rem; }
   #count { display: block; font: 700 8rem/.85 var(--num); font-variant-numeric: tabular-nums; }
   #unit { color: var(--soft); margin: .75rem 0 1.25rem; }
@@ -175,9 +192,40 @@
   <h2 id="boxTitle"></h2>
   <ul id="boxPeople"></ul>
   <button class="plain" id="grow" type="button">Ampliar una plaza</button>
+  <button class="plain" id="openQuick" type="button">Botón rápido</button>
   <p class="hint">Al salir se guardan tu sitio y tus cervezas.</p>
   <div class="acts"><button class="plain" id="leave" type="button">Salir de la sala</button><button class="plain" id="boxClose" type="button">Cerrar</button></div>
 </dialog>
+
+<dialog id="quickBox" aria-labelledby="quickTitle">
+  <h2 id="quickTitle">Botón rápido</h2>
+  <p class="hint">Suma una cerveza desde la pantalla de inicio del móvil.</p>
+  <details id="qIphone"><summary>En iPhone</summary>
+    <p class="hint">Elige cuánto suma el botón:</p>
+    <div class="pick" id="pick" role="group" aria-label="Cuánto suma el botón"></div>
+    <label for="quickUrl">Tu enlace personal</label>
+    <div class="link"><input id="quickUrl" type="text" readonly><button class="main" id="quickCopy" type="button">Copiar</button></div>
+    <p class="hint">No lo compartas: quien lo tenga puede sumarte cervezas.</p>
+    <button class="plain" id="quickNew" type="button">Cambiar enlace</button>
+    <ol style="margin-top:1rem">
+      <li>Copia el enlace y abre la app Atajos.</li>
+      <li>Pulsa + y añade la acción «Obtener contenido de URL». Pega el enlace.</li>
+      <li>Despliega la acción y cambia el método a POST.</li>
+      <li>Añade la acción «Mostrar notificación» para ver cuántas llevas.</li>
+      <li>Ponle de nombre «Cerveza» y elige «Añadir a pantalla de inicio», o usa el widget de Atajos.</li>
+    </ol>
+  </details>
+  <details id="qAndroid"><summary>En Android</summary>
+    <ol>
+      <li>Instala BeerCounter: menú de Chrome y «Añadir a pantalla de inicio» o «Instalar app».</li>
+      <li>Mantén pulsado el icono de BeerCounter: salen «Sumar 330 ml», «Sumar 200 ml» y «Sumar 500 ml».</li>
+      <li>Arrastra el que quieras a la pantalla de inicio. Al tocarlo se abre la app con la cerveza ya sumada.</li>
+    </ol>
+  </details>
+  <p class="err" id="qErr" role="alert" hidden></p>
+  <div class="acts"><button class="plain" id="quickClose" type="button">Cerrar</button></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
 
 <script>
 (function () {
@@ -350,7 +398,7 @@
     clearInterval(pollT);
     localStorage.removeItem(SESSION);
     session = null; states = {};
-    ["roomBox", "mlBox"].forEach(function (x) { if ($(x).open) $(x).close(); });
+    ["roomBox", "mlBox", "quickBox"].forEach(function (x) { if ($(x).open) $(x).close(); });
     setMode("join"); screen("gate");
   }
   function setMode(m) {
@@ -463,6 +511,66 @@
     if (n < ML_MIN || n > ML_MAX) return fail("mlErr", "Escribe un número entre " + ML_MIN + " y " + ML_MAX + ".");
     addBeer(n);
   });
+  var toastT = 0;
+  function toast(msg) {
+    $("toast").textContent = msg; $("toast").hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(function () { $("toast").hidden = true; }, 4000);
+  }
+
+  /* ---------- botón rápido ---------- */
+  var quickMl = 330, quickKey = "";
+  function drawQuick() {
+    Array.from($("pick").children).forEach(function (b) { b.setAttribute("aria-pressed", String(+b.dataset.ml === quickMl)); });
+    $("quickUrl").value = quickKey ? location.origin + "/r/" + quickKey + "?ml=" + quickMl : "";
+    $("quickCopy").disabled = !quickKey;
+  }
+  function loadQuick(renew) {
+    var s = session;
+    fail("qErr", "");
+    return api("atajo", { sala: s.id, renovar: renew }).then(function (r) {
+      if (session !== s) return;
+      quickKey = r.clave; drawQuick();
+      if (renew) toast("Enlace nuevo. El anterior ya no vale.");
+    }).catch(function (e) {
+      if (session !== s) return;
+      if (e.code === "fuera") kicked(); else fail("qErr", msgOf(e));
+    });
+  }
+  SIZES.forEach(function (z) {
+    var b = document.createElement("button");
+    b.type = "button"; b.dataset.ml = z[0]; b.textContent = mlText(z[0]);
+    b.addEventListener("click", function () { quickMl = z[0]; drawQuick(); });
+    $("pick").appendChild(b);
+  });
+  $("openQuick").addEventListener("click", function () {
+    var iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1);
+    $("qIphone").open = iphone; $("qAndroid").open = !iphone;
+    quickKey = ""; drawQuick();
+    $("roomBox").close(); $("quickBox").showModal();
+    loadQuick(false);
+  });
+  $("quickNew").addEventListener("click", function () { loadQuick(true); });
+  $("quickClose").addEventListener("click", function () { $("quickBox").close(); });
+  $("quickCopy").addEventListener("click", function () {
+    var b = this;
+    navigator.clipboard.writeText($("quickUrl").value).then(function () {
+      b.textContent = "Copiado"; setTimeout(function () { b.textContent = "Copiar"; }, 2000);
+    }, function () { $("quickUrl").select(); fail("qErr", "No se pudo copiar solo. Mantén pulsado el enlace y cópialo."); });
+  });
+  // Atajos del icono en Android: /?sumar=330. Se quita de la dirección antes de sumar, para que recargar no sume otra.
+  function quickAdd() {
+    var ml = +new URLSearchParams(location.search).get("sumar");
+    if (!ml) return;
+    history.replaceState(null, "", "/");
+    if (!SIZES.some(function (z) { return z[0] === ml; })) return;
+    if (!session) return fail("gerr", "Entra en tu sala y vuelve a pulsar el atajo.");
+    beerId = randomId();
+    change("sumar", { id: beerId, ml: ml }).then(function () { toast("Sumada: " + mlText(ml)); }).catch(function (e) {
+      // Al reintentar desde aquí se usa el mismo id: no cuenta doble.
+      if (session) { $("mlBox").showModal(); fail("mlErr", msgOf(e)); }
+    });
+  }
+
   $("mlClose").addEventListener("click", function () { $("mlBox").close(); });
   function warn(e) { if (session) $("sync").textContent = msgOf(e); }
   $("undo").addEventListener("click", function () {
@@ -486,6 +594,7 @@
   setSize(5);
   try { deviceId = localStorage.getItem(DEVICE) || ""; if (!deviceId) { deviceId = randomId(); localStorage.setItem(DEVICE, deviceId); } } catch (e) {}
   try { var saved = JSON.parse(localStorage.getItem(SESSION)); if (saved && saved.id) open(saved.id, saved.room); } catch (e) {}
+  quickAdd();
 })();
 </script>
 </body>
