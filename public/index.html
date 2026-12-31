@@ -18,8 +18,8 @@
 <style>
   :root {
     color-scheme: dark;
-    --bg: #0E3A2F; --panel: #164A3D; --line: #2F6555; --text: #F4F8F3; --soft: #B5CEC2;
-    --amber: #F6B21B; --ink: #2A1B00; --bad: #FFB4A2;
+    --bg: #0E3A2F; --panel: #164A3D; --line: #2F6555; --edge: #6E9C8C; --text: #F4F8F3; --soft: #B5CEC2;
+    --amber: #F6B21B; --amber-deep: #D8940A; --ink: #2A1B00; --bad: #FFB4A2;
     --num: "Barlow Condensed", "Arial Narrow", sans-serif;
   }
   * { box-sizing: border-box; }
@@ -27,8 +27,19 @@
   body { margin: 0; background: var(--bg); color: var(--text); font: 400 1rem/1.45 Barlow, system-ui, sans-serif; }
   main { max-width: 28rem; min-height: 100dvh; margin: 0 auto; padding: calc(1rem + env(safe-area-inset-top)) 1.25rem calc(5rem + env(safe-area-inset-bottom)); }
   h1, h2 { font-family: var(--num); font-weight: 700; line-height: 1; margin: 0; text-wrap: balance; }
+  p, li { text-wrap: pretty; }
   button, input { font: inherit; color: inherit; }
   button { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  button:disabled { opacity: .6; cursor: default; }
+  .main:active:enabled { background: var(--amber-deep); }
+  .plain:active:enabled, .sizes button:active:enabled { background: var(--line); }
+  @media (hover: hover) {
+    .plain:hover:enabled { border-color: var(--edge); }
+    .sizes button:hover:enabled:not(.last) { border-color: var(--edge); }
+    .periods button:hover, .tabs button:hover, .pick button:hover { color: var(--text); }
+  }
+  input { caret-color: var(--amber); }
+  ::selection { background: var(--amber); color: var(--ink); }
   :focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
 
   /* Entrada */
@@ -38,12 +49,13 @@
   .entry p { color: var(--soft); margin: .75rem 0 1.5rem; }
   label { display: block; font-weight: 600; margin: 0 0 .35rem; }
   .field { margin-bottom: 1.1rem; }
-  .field input { width: 100%; min-height: 3rem; padding: .6rem .85rem; background: var(--panel); border: 1px solid #6E9C8C; border-radius: .6rem; }
-  .field input::placeholder { color: #9DBCAE; }
+  .field input, .other input, .link input { min-height: 3rem; padding: .6rem .85rem; background: var(--panel); border: 1px solid var(--edge); border-radius: .6rem; }
+  .field input { width: 100%; }
+  input::placeholder { color: var(--soft); opacity: 1; }
+  input[aria-invalid="true"] { border-color: var(--bad); }
   .pass { display: flex; gap: .5rem; }
   .pass input { min-width: 0; }
   .main { width: 100%; min-height: 3.25rem; border: 0; border-radius: .6rem; background: var(--amber); color: var(--ink); font-weight: 600; font-size: 1.1rem; }
-  .main:disabled { opacity: .6; }
   .plain { min-height: 2.75rem; padding: 0 .75rem; background: none; border: 1px solid var(--line); border-radius: .6rem; font-weight: 500; }
   .entry .err, .err { color: var(--bad); margin: 0 0 1rem; }
   .tabs { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
@@ -60,7 +72,7 @@
 
   /* Sala: avisos y ajustes */
   #notice { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: .25rem 0 1rem; padding: .6rem .6rem .6rem .9rem; background: var(--panel); border-radius: .6rem; }
-  dialog { width: min(26rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto; padding: 1.25rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--bg); color: var(--text); }
+  dialog { width: min(26rem, calc(100% - 2rem)); max-height: 85dvh; overflow: auto; overscroll-behavior: contain; padding: 1.25rem; border: 1px solid var(--line); border-radius: .9rem; background: var(--bg); color: var(--text); }
   dialog::backdrop { background: rgb(0 0 0 / .6); }
   dialog h2 { font-size: 1.75rem; }
   dialog ul { list-style: none; margin: .75rem 0 1.25rem; padding: 0; }
@@ -71,19 +83,20 @@
   .sizes button.last { border-color: var(--amber); }
   .sizes b { display: block; font: 700 1.75rem/1.1 var(--num); color: var(--text); }
   .other { display: flex; gap: .5rem; }
-  .other input { flex: 1; min-width: 0; min-height: 3rem; padding: .6rem .85rem; background: var(--panel); border: 1px solid #6E9C8C; border-radius: .6rem; }
+  .other input, .link input { flex: 1; min-width: 0; }
   .other .main { width: auto; min-height: 3rem; padding: 0 1.1rem; }
   #mlErr { margin: .6rem 0 0; }
   .pick { display: grid; grid-template-columns: repeat(4, 1fr); margin: 1rem 0; border-bottom: 1px solid var(--line); }
   .link { display: flex; gap: .5rem; }
-  .link input { flex: 1; min-width: 0; min-height: 3rem; padding: .6rem .85rem; background: var(--panel); border: 1px solid #6E9C8C; border-radius: .6rem; }
   .link .main { width: auto; min-height: 3rem; padding: 0 1.1rem; }
   dialog details { border-top: 1px solid var(--line); }
   dialog details:first-of-type { margin-top: 1.25rem; }
   dialog summary { padding: .75rem 0; font-weight: 600; cursor: pointer; }
   dialog ol { margin: 0 0 1rem; padding-left: 1.25rem; }
   dialog ol li { padding: .2rem 0; border: 0; }
-  #toast { position: fixed; left: 50%; bottom: calc(1.25rem + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem); padding: .75rem 1.1rem; border-radius: .6rem; background: var(--text); color: #0E3A2F; font-weight: 600; }
+  #toast { position: fixed; left: 50%; bottom: calc(1.25rem + env(safe-area-inset-bottom)); transform: translateX(-50%); width: max-content; max-width: calc(100% - 2rem); padding: .75rem 1.1rem; border-radius: .6rem; background: var(--text); color: var(--bg); font-weight: 600; }
+  .room-acts { display: flex; flex-wrap: wrap; gap: 0 .6rem; margin-bottom: 1.5rem; }
+  .room-acts + .hint + .acts { margin-top: 0; }
   .acts { display: flex; justify-content: space-between; gap: .75rem; margin-top: 1rem; }
 
   /* Sala */
@@ -91,7 +104,7 @@
   #app { padding-top: 0; }
   .top { position: sticky; top: 0; z-index: 1; margin: 0 -1.25rem; padding: calc(.75rem + env(safe-area-inset-top)) 1.25rem .75rem; background: var(--bg); display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
   .top h1 { font-size: 1.75rem; overflow-wrap: anywhere; }
-  .periods { display: grid; grid-template-columns: repeat(5, 1fr); margin: .25rem 0 0; border-bottom: 1px solid var(--line); }
+  .periods { display: grid; grid-template-columns: repeat(5, auto); column-gap: .5rem; margin: .25rem 0 0; border-bottom: 1px solid var(--line); }
   .periods button, .tabs button, .pick button { min-height: 2.75rem; padding: 0; background: none; border: 0; border-bottom: 3px solid transparent; color: var(--soft); font-weight: 500; }
   .periods button[aria-pressed="true"], .tabs button[aria-pressed="true"], .pick button[aria-pressed="true"] { color: var(--text); border-color: var(--amber); }
   .counter { text-align: center; padding: 1.5rem 0 1rem; }
@@ -101,7 +114,6 @@
   #add svg { display: block; width: 100%; height: 100%; transition: transform .16s ease-out; }
   #add:active svg { transform: scale(.92) rotate(-9deg); }
   #undo { margin-top: 1rem; }
-  #undo:disabled { opacity: .55; cursor: default; }
   .board-head { display: flex; justify-content: space-between; align-items: baseline; margin-top: 1rem; }
   .board-head h2 { font-size: 1.6rem; }
   #total { color: var(--soft); }
@@ -130,10 +142,10 @@
   </div>
   <form id="form" autocomplete="off" novalidate>
     <div class="field"><label for="room">Nombre de la sala</label>
-      <input id="room" maxlength="40" autocapitalize="none" spellcheck="false" placeholder="Pepito"></div>
+      <input id="room" aria-describedby="gerr" maxlength="40" autocapitalize="none" spellcheck="false" placeholder="Pepito"></div>
     <div class="field"><label for="pass">Contraseña</label>
-      <div class="pass"><input id="pass" type="password" maxlength="40" autocapitalize="none" spellcheck="false">
-      <button class="plain" id="eye" type="button" aria-pressed="false">Ver</button></div></div>
+      <div class="pass"><input id="pass" aria-describedby="gerr" type="password" maxlength="40" autocapitalize="none" spellcheck="false">
+      <button class="plain" id="eye" type="button" aria-label="Ver la contraseña">Ver</button></div></div>
     <div id="newOnly" hidden>
       <div class="field"><label id="sizeLab">¿Cuántos vais a ser?</label>
         <div class="step" role="group" aria-labelledby="sizeLab">
@@ -141,7 +153,7 @@
           <button class="plain" id="more" type="button" aria-label="Uno más">+</button></div>
         <p class="hint">Contándote a ti. Luego se puede ampliar.</p></div>
       <div class="field"><label for="name">Tu nombre</label>
-        <input id="name" maxlength="20" placeholder="Como te conocen en el grupo"></div>
+        <input id="name" aria-describedby="gerr" maxlength="20" placeholder="Como te conocen en el grupo"></div>
     </div>
     <p class="err" id="gerr" role="alert" hidden></p>
     <button class="main" id="enter">Entrar</button>
@@ -154,7 +166,7 @@
   <form id="whoForm" autocomplete="off" novalidate>
     <fieldset class="people" id="people" aria-labelledby="whoTitle"></fieldset>
     <div id="newName" hidden><label for="joinName">Tu nombre</label>
-      <div class="field"><input id="joinName" maxlength="20" placeholder="Como te conocen en el grupo"></div></div>
+      <div class="field"><input id="joinName" aria-describedby="werr" maxlength="20" placeholder="Como te conocen en el grupo"></div></div>
     <p class="hint" id="whoHint" hidden></p>
     <p class="err" id="werr" role="alert" hidden></p>
     <button class="main" id="whoGo" style="margin-top:1rem">Entrar</button>
@@ -184,7 +196,7 @@
   <div class="sizes" id="sizes"></div>
   <form id="mlForm" autocomplete="off" novalidate>
     <label for="ml">Otra cantidad, en mililitros</label>
-    <div class="other"><input id="ml" type="text" inputmode="numeric" maxlength="4" placeholder="Por ejemplo, 400"><button class="main">Añadir</button></div>
+    <div class="other"><input id="ml" aria-describedby="mlErr" type="text" inputmode="numeric" maxlength="4" placeholder="Por ejemplo, 400"><button class="main">Añadir</button></div>
   </form>
   <p class="err" id="mlErr" role="alert" hidden></p>
   <div class="acts"><button class="plain" id="mlClose" type="button">Cancelar</button></div>
@@ -193,8 +205,7 @@
 <dialog id="roomBox" aria-labelledby="boxTitle">
   <h2 id="boxTitle"></h2>
   <ul id="boxPeople"></ul>
-  <button class="plain" id="grow" type="button">Ampliar una plaza</button>
-  <button class="plain" id="openQuick" type="button">Botón rápido</button>
+  <div class="room-acts"><button class="plain" id="grow" type="button">Ampliar una plaza</button><button class="plain" id="openQuick" type="button">Botón rápido</button></div>
   <p class="hint">Al salir se guardan tu sitio y tus cervezas.</p>
   <div class="acts"><button class="plain" id="leave" type="button">Salir de la sala</button><button class="plain" id="boxClose" type="button">Cerrar</button></div>
 </dialog>
@@ -388,6 +399,9 @@
   /* ---------- acciones ---------- */
   function screen(id) { ["gate", "who", "app"].forEach(function (x) { $(x).hidden = x !== id; }); window.scrollTo(0, 0); }
   function fail(id, msg) { $(id).textContent = msg; $(id).hidden = !msg; }
+  // Error de un campo concreto: lo marca y lleva el cursor a él.
+  function failAt(field, id, msg) { fail(id, msg); $(field).setAttribute("aria-invalid", "true"); $(field).focus(); }
+  document.addEventListener("input", function (e) { e.target.removeAttribute("aria-invalid"); });
   function open(id, label) {
     session = { id: id, room: label };
     localStorage.setItem(SESSION, JSON.stringify(session));
@@ -406,6 +420,7 @@
   }
   function setMode(m) {
     mode = m; fail("gerr", "");
+    ["room", "pass", "name"].forEach(function (x) { $(x).removeAttribute("aria-invalid"); });
     $("tabJoin").setAttribute("aria-pressed", String(m === "join"));
     $("tabNew").setAttribute("aria-pressed", String(m === "new"));
     $("newOnly").hidden = m !== "new";
@@ -417,9 +432,10 @@
     e.preventDefault();
     var label = $("room").value.trim(), pass = $("pass").value.trim(), name = $("name").value.trim(), creating = mode === "new";
     fail("gerr", "");
-    if (!label || !pass) return fail("gerr", "Escribe el nombre de la sala y la contraseña.");
-    if (creating && pass.length < 6) return fail("gerr", "La contraseña necesita al menos 6 caracteres.");
-    if (creating && !name) return fail("gerr", "Escribe tu nombre.");
+    if (!label) return failAt("room", "gerr", "Escribe el nombre de la sala.");
+    if (!pass) return failAt("pass", "gerr", "Escribe la contraseña de la sala.");
+    if (creating && pass.length < 6) return failAt("pass", "gerr", "La contraseña necesita al menos 6 caracteres.");
+    if (creating && !name) return failAt("name", "gerr", "Escribe tu nombre.");
     $("enter").disabled = true;
     deriveRoom(label, pass).then(function (id) {
       if (creating) return api("crear", { sala: id, size: size, nombre: name }).then(function () { $("pass").value = ""; open(id, label); });
@@ -464,7 +480,7 @@
     e.preventDefault();
     var c = choice(), w = waiting, isNew = c === "new", name = isNew ? $("joinName").value.trim() : c.slice(2);
     if (!c) return;
-    if (!name) return fail("werr", "Escribe tu nombre.");
+    if (!name) return failAt("joinName", "werr", "Escribe tu nombre.");
     fail("werr", ""); $("whoGo").disabled = true;
     api(isNew ? "nuevo" : "recuperar", { sala: w.id, nombre: name }).then(function () { open(w.id, w.label); }).catch(function (e) {
       // Se ha llenado mientras elegía: se vuelve a preguntar con la lista al día.
@@ -481,14 +497,14 @@
     var show = $("pass").type === "password";
     $("pass").type = show ? "text" : "password";
     this.textContent = show ? "Ocultar" : "Ver";
-    this.setAttribute("aria-pressed", String(show));
+    this.setAttribute("aria-label", show ? "Ocultar la contraseña" : "Ver la contraseña");
   });
   // El + pregunta la cantidad; un toque en una medida ya suma la cerveza.
   var beerId = "";
   $("add").addEventListener("click", function () {
     var used = +localStorage.getItem(LAST_ML);
     Array.from($("sizes").children).forEach(function (b) { b.classList.toggle("last", +b.dataset.ml === used); });
-    $("ml").value = ""; fail("mlErr", "");
+    $("ml").value = ""; $("ml").removeAttribute("aria-invalid"); fail("mlErr", "");
     beerId = randomId();
     $("mlBox").showModal();
   });
@@ -511,7 +527,7 @@
   $("mlForm").addEventListener("submit", function (e) {
     e.preventDefault();
     var t = $("ml").value.trim(), n = /^\d+$/.test(t) ? +t : 0;
-    if (n < ML_MIN || n > ML_MAX) return fail("mlErr", "Escribe un número entre " + ML_MIN + " y " + ML_MAX + ".");
+    if (n < ML_MIN || n > ML_MAX) return failAt("ml", "mlErr", "Escribe un número entre " + ML_MIN + " y " + ML_MAX + ".");
     addBeer(n);
   });
   var toastT = 0;
