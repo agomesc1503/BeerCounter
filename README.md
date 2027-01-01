@@ -59,3 +59,7 @@ Cada push a `main` se publica solo en Cloudflare Pages. Si cambia `schema.sql`, 
 - Se guardan los nombres que escribe cada uno, la cantidad y la hora de cada cerveza, y una clave aleatoria por dispositivo.
 - Quien sepa el nombre y la contraseña de la sala puede entrar y ocupar el sitio de otra persona, así que compartidlos solo con el grupo.
 - La contraseña no se puede recuperar: si la olvidáis, no hay forma de volver a entrar desde un móvil nuevo.
+
+## Licencia
+
+[MIT](LICENSE). Puedes usar, modificar y compartir el código si mantienes el aviso de copyright.
